@@ -1,0 +1,49 @@
+name: Windows installer
+
+# Unsigned prod installer, so a Windows user can install a build that uses the
+# same Cyd data folders as the released app (%APPDATA%\Cyd, Documents\Cyd).
+# SmartScreen will warn because the executable is not signed.
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+jobs:
+  installer:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: "npm"
+
+      - name: Install dependencies (skip postinstall)
+        run: npm ci
+        env:
+          CI: true
+
+      - name: Rebuild better-sqlite3 for Electron
+        shell: bash
+        run: |
+          ELECTRON_VERSION=$(node -e "console.log(require('./node_modules/electron/package.json').version)")
+          echo "Rebuilding better-sqlite3 for Electron $ELECTRON_VERSION"
+          npm_config_runtime=electron npm_config_target=$ELECTRON_VERSION npm_config_disturl=https://electronjs.org/headers npm_config_build_from_source=true npm rebuild better-sqlite3
+
+      - name: Make unsigned prod installer
+        run: npm run make-prod
+        env:
+          CI: true
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyd-windows-installer
+          path: |
+            out/make/squirrel.windows/**/*.exe
+            out/make/squirrel.windows/**/*.nupkg
+          if-no-files-found: error
